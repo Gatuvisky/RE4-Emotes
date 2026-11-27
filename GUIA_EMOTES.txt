@@ -1,0 +1,20 @@
+RE4 Emotes 8.2 | RE4 UHD Steam 1.0.6, Win32 | Teste em partida
+
+Feche o jogo e guarde uma cópia da DLL anterior que você já testou. Extraia o ZIP em uma pasta nova, execute COMPILAR_WIN32_VS2026.cmd e copie a xinput1_3.dll indicada ao final para Bin32. Use a sua pasta RE4Emotes atual com todos os FCVs, ícones, sons e slots.
+
+Escolher a reprodução de cada emote
+Abra Insert > Slots. Clique no slot de destino e depois no FCV da biblioteca. Marque “Repetir em loop” ou desmarque para tocar uma vez. Clique em “Atribuir ao slot”. Você também pode selecionar um slot ocupado e mudar a opção. Ela é salva ao clicar e vale a partir da próxima reprodução desse FCV, inclusive em “Tocar agora” e na roleta.
+Os emotes existentes e novos começam com loop ligado. Ao alterar, o mod salva a preferência ao lado do FCV, por exemplo 3_DAB.fcv.ini. Se mover o FCV para outro PC ou mudar seu nome, leve o arquivo de preferência junto com o nome correspondente.
+
+Primeiro teste da 8.2
+Desmarque o loop do DAB, inicie pela roleta e deixe Leon parado. Ele deve fazer o gesto uma vez e voltar à animação anterior. O som deve terminar até o fim do gesto. Um WAV mais longo que o gesto facilita ouvir o corte; o WAV curto do exemplo apenas verifica que o som não repete. Marque o loop, inicie novamente e confira se repete até cancelar. Reinicie o jogo para conferir a preferência salva.
+
+Insert abre o menu. Configurações > Pausar a partida ao abrir o menu deve estar marcado. A atualização usa o campo de parada da engine observado no executável 1.0.6. O menu continua sendo desenhado pelo jogo. A roleta em B continua em tempo real. Fechar com Insert, Esc ou X libera a pausa pedida pelo mod.
+
+Configurações > Volume dos emotes ajusta de 0 a 100%. O valor inicial é 35%. Solte o controle ao terminar para salvar. Para configurar pelo arquivo, escreva volume_emotes=35 na seção [geral] de Bin32\RE4Emotes\emotes.ini.
+Com loop, o WAV inteiro repete enquanto o emote estiver ativo. Sem loop, ele toca uma vez e é cortado quando a animação termina. A troca para outro emote, a restauração do Idle ou a detecção de que o jogo assumiu a animação encerram o som. Se o WAV tiver silêncio no começo ou no fim, o silêncio faz parte da repetição. A pausa do menu também interrompe temporariamente a reprodução do emote.
+O áudio usa XAudio2 do Windows 10/11. Use WAV PCM, por exemplo 16 bits, 44,1 kHz. O volume controla somente o áudio que o mod toca. Os caminhos continuam sendo sons\3_DAB.wav e icones\3_DAB.png para 3_DAB.fcv.
+
+Teste 1 — pausa: perto de um inimigo em movimento, abra Insert por três segundos; mova o cursor e feche. Confira o inimigo, o Leon e a resposta do menu. Se estiver nos Mercenários, observe também o contador.
+Teste 2 — áudio: toque o DAB com as quatro notas de exemplo. Escute pelo menos duas repetições. Aperte 0 ou F8. O áudio deve parar. Teste 0%, 20% e depois reabra o jogo para conferir a preferência salva.
+Em caso de falha, envie a última sessão FASE 8.2 do log em %LOCALAPPDATA%\RE4Emotes\re4-emotes-probe.log. Para desativar a pausa, desmarque a opção ou use pausar_menu=0 em [geral]. Para voltar à versão anterior, feche o jogo e recoloque sua DLL anterior.

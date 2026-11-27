@@ -1,0 +1,71 @@
+RE4 EMOTES - FASE 7  (MENU + ROLETA DENTRO DO JOGO)
+===================================================
+
+Esta e a mudanca MAIOR ate agora e ainda NAO foi executada por ninguem. Por isso os
+testes abaixo sao pequenos e em ordem. Pare no primeiro que falhar e me envie o log.
+
+O QUE HA DE NOVO
+- INSERT abre/fecha o menu. No menu:
+    aba Slots: 9 slots a esquerda; a direita a lista de TODAS as animacoes da pasta,
+               com barra de pesquisa. Clique no slot, clique na animacao e em "Atribuir"
+               (ou de 2 cliques na animacao). "Tocar agora" testa sem atribuir.
+               Tudo e salvo em RE4Emotes\slots.ini.
+    aba Configuracoes: mudar a tecla do menu e a tecla da roleta (botao "Mudar"),
+               ligar/desligar o bloqueio de entrada e o modo "qualquer estado".
+- SEGURAR B abre a roleta com os 9 slots (slot 1 em cima, no sentido horario).
+  Mova o mouse ate a fatia e SOLTE B para tocar. Soltar no circulo do centro, ou
+  apertar Esc, cancela.
+- As teclas 1..9 continuam tocando os slots. Elas nao funcionam com o menu aberto.
+- Com o menu/roleta aberto o jogo NAO recebe teclado e mouse (a camera nao gira, digitar
+  na busca nao move o Leon).
+
+TECLADO 60%: se o INSERT nao existir/for dificil, edite ANTES de abrir o jogo o arquivo
+Bin32\RE4Emotes\emotes.ini e escolha outra tecla (nomes: letras, numeros, F1-F12, GRAVE,
+INSERT, DELETE, HOME, END, PAGEUP, PAGEDOWN, TAB, MOUSE3, MOUSE4, MOUSE5, NUM0-NUM9):
+      [geral]
+      teclas=linha
+      estado=qualquer
+      tecla_menu=INSERT
+      tecla_roleta=B
+      bloquear_input=1
+      overlay=1
+- Chaves de seguranca (emotes.ini):
+      overlay=0          desliga o menu e a roleta (sem desenhar nada no jogo)
+      bloquear_input=0   desliga so o bloqueio de teclado/mouse do jogo
+  Se o jogo travar ao abrir, coloque overlay=0 e bloquear_input=0 e me envie o log.
+
+COMPILAR (igual antes): backup da xinput1_3.dll; COMPILAR_WIN32_VS2026.cmd; copiar a nova
+xinput1_3.dll para a Bin32. Agora o projeto compila tambem a biblioteca ImGui (pasta
+third_party, ja incluida): a primeira compilacao demora mais. Se aparecer erro, copie a
+mensagem inteira.
+
+TESTE 12 - o menu aparece? (so olhar)
+ 1. Abra o jogo, entre numa fase. Aperte INSERT.
+ 2. Deve aparecer a janela "RE4 Emotes" com cursor. Aperte INSERT de novo (ou Esc): fecha.
+ 3. Feche o jogo e envie o log. Esperado no log:
+      [UI] desvio D3D9 instalado ...      [UI] overlay iniciado ...
+ Se nada aparecer ou o jogo travar: overlay=0, me envie o log.
+
+TESTE 13 - bloqueio de entrada
+ Com o menu aberto: (a) mexa o mouse: a camera NAO deve girar; (b) digite "dab" na busca:
+ o Leon NAO deve andar; (c) feche o menu e confira que o jogo voltou ao normal.
+ Anote o que vazou. No log: "[INPUT] bloqueio de entrada: GetAsyncKeyState=ok DirectInput8Create=ok".
+
+TESTE 14 - slots
+ Abra o menu, escolha o slot 3, pesquise um nome, de 2 cliques, feche, aperte 3 no jogo.
+ Depois feche o jogo e veja se slots.ini mudou.
+
+TESTE 15 - roleta
+ Segure B, mova o mouse ate uma fatia (ela fica laranja), solte B. A animacao toca.
+ Teste tambem cancelar (soltar no centro / Esc).
+
+TESTE 16 - teclas configuraveis
+ No menu, aba Configuracoes, mude a tecla do menu ou da roleta, feche o jogo, abra de novo
+ e confira se a nova tecla vale.
+
+ROLLBACK: apague a xinput1_3.dll da Bin32 e renomeie seu backup (ou use overlay=0).
+
+HONESTIDADE: compilei so "no papel" (checagem de sintaxe). O desvio do D3D9 foi localizado no
+bio4.exe (dispositivo no endereco global 010E92A8; Present na posicao 17 da vtable, Reset
+na 16), e o bloqueio de entrada por DirectInput e baseado em como o jogo as importa. Algo
+pode precisar de ajuste depois do seu primeiro teste: o log vai dizer o que.

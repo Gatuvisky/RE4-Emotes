@@ -1,0 +1,18 @@
+RE4 Emotes — Fase 11 (RE4 UHD Steam 1.0.6)
+Extraia o projeto em uma pasta nova e execute COMPILAR_WIN32_VS2026.cmd no Windows.
+Com o jogo fechado, copie build_vs2026/Release/xinput1_3.dll para Bin32.
+Para exibir o avatar, copie Instalar/RE4Emotes/interface/canal.png para Bin32/RE4Emotes/interface/canal.png.
+Se já usa uma versão anterior, mantenha sua pasta RE4Emotes com todos os arquivos e configurações.
+
+Em partida, Insert abre o menu. Em Settings > Language escolha English, Português ou Español.
+Na biblioteca, selecione um emote e ative Allow WASD movement / Permitir movimento com WASD.
+A preferência é individual e vale na próxima reprodução. Emotes existentes começam com ela desligada.
+W/S avançam e recuam em relação ao Leon, A/D deslocam para os lados. Soltar para o deslocamento.
+Uma nova tecla de teclado fora de WASD encerra o emote e o áudio, inclusive Ctrl.
+A reprodução única continua terminando sozinha. B abre a roleta por padrão.
+
+Teste sugerido: use Floss em um corredor, compare W com W+D, solte e aperte Ctrl.
+Verifique paredes, degraus, reação a dano e retorno ao controle normal. Em seguida teste a Capoeira V2
+com a câmera e repita com o loop desligado. Reinicie o jogo e confira o idioma e a preferência.
+O protótipo usa os campos de posição e orientação descritos pelo SDK comunitário de re4_tweaks.
+O comportamento da colisão ainda precisa de teste no jogo.

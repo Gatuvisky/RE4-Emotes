@@ -1,0 +1,16 @@
+RE4 Emotes 9 — Sons e visual da interface
+
+1. Com o RE4 fechado, guarde sua DLL atual. Extraia este ZIP em uma pasta nova e execute COMPILAR_WIN32_VS2026.cmd.
+2. Após COMPILACAO CONCLUIDA, copie a xinput1_3.dll indicada para Bin32.
+3. Copie a pasta interface que está em Instalar\RE4Emotes para a sua Bin32\RE4Emotes.
+   O resultado deve ser Bin32\RE4Emotes\interface\0000000f.wav, junto dos outros dois WAVs nessa pasta.
+4. Entre em uma partida e abra o menu com Insert.
+
+0000000f.wav — abrir ou fechar o menu com Insert; também fecha por Esc ou X.
+00000001.wav — entrar com o mouse numa opção ou fatia da roleta.
+00000011.wav — selecionar ou confirmar uma opção do menu.
+Os efeitos usam o percentual de volume dos emotes no começo de cada toque. O canal da interface continua ativo durante a pausa. Troque os WAVs com o jogo fechado.
+
+Primeiro teste: abra o menu, passe o mouse por dois nomes, deixe o cursor parado, clique num deles e feche por Esc. Confira abertura, dois destaques, confirmação e fechamento. Depois segure B e percorra os slots. A fatia ocupada selecionada destaca o ícone e mostra o nome no centro. Um slot sem PNG continua identificável pelo texto.
+Na aba Slots, escolha o FCV para ver a prévia e o controle Uma vez / Em loop. Clique no controle para alternar.
+Se faltar um som, confira a pasta interface e as linhas [UI SOM] da última sessão FASE 9 em %LOCALAPPDATA%\RE4Emotes\re4-emotes-probe.log.
