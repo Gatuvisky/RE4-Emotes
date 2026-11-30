@@ -4,7 +4,7 @@ cd /d "%~dp0"
 title RE4 Emotes - Compilacao Win32 / Visual Studio 2026
 
 echo ===============================================
-echo RE4 EMOTES - FASE 11.5 - COMPILACAO WIN32
+echo RE4 EMOTES - FASE 11.7 DIAGNOSTICO - COMPILACAO WIN32
  echo Visual Studio 2026 / MSVC v145
  echo ===============================================
 echo.

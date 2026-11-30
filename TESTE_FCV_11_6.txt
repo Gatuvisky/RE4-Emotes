@@ -1,0 +1,6 @@
+RE4 Emotes 11.6 experimental | RE4 UHD Steam 1.0.6
+Compile com COMPILAR_WIN32_VS2026.cmd em uma pasta nova. Guarde a DLL anterior e, com o jogo fechado, copie build_vs2026/Release/xinput1_3.dll para Bin32.
+Use a mesma pasta RE4Emotes. Teste em partida o BANG de 300 quadros e depois o OTIMIZADO de 5.710 quadros, com repetição desligada. Confira se termina e se o controle retorna; depois teste o loop.
+Log: %LOCALAPPDATA%\RE4Emotes\re4-emotes-probe.log (alternativa: %TEMP%\re4-emotes-probe.log).
+Procure FASE 11.6, file_bytes, relocation OK, SetMotion ENTER e SetMotion RETURN. O valor bruto de retorno é apenas diagnóstico. A aplicação e a reprodução visual até o fim são verificações separadas.
+Limites experimentais do arquivo externo: 32 bytes a 16 MiB, último índice de 1 a 9.999 e 1 a 120 trilhas. FCVs que excedem a faixa antiga passam também pela validação dos blocos X/Y/Z. O filtro SafeHeader de animações nativas usadas como contexto e restauração continua conservador.

@@ -40,6 +40,7 @@
 #include <string>
 #include <algorithm>
 #include <limits>
+#include <new>
 
 namespace {
 INIT_ONCE g_xinputOnce = INIT_ONCE_STATIC_INIT;
@@ -57,6 +58,8 @@ constexpr uint16_t kIdleFrames = 90;
 constexpr uint8_t kIdleTracks = 26;
 constexpr uint32_t kIdleHeader = 0x011A005A;        // 90 quadros, 26 trilhas, flag 1
 constexpr int kBlendFrames = 6;                     // igual ao valor nativo visto na captura
+constexpr unsigned kFirstUnpackedFrame = 1024; // Packed frame has 10 integer bits.
+constexpr int kModeFloatFrame = 0x8000; // Sample the native float frame accumulator.
 constexpr int kModeLoop = 5;                        // igual ao Idle nativo ao iniciar (vira 4)
 constexpr DWORD kCooldownMs = 300;
 const BYTE kSigSetMotion[] = {0x55,0x8B,0xEC,0x83,0xEC,0x5C,0xA1,0xA0,0x25,0xC3,0x00,0x33,0xC5};
@@ -148,19 +151,47 @@ struct Emote {
 constexpr int kMaxLib = 512;   // biblioteca (todos os .fcv da pasta)
 constexpr int kSlots = 9;      // teclas 1..9
 
+constexpr size_t kMaxFcvBytes = 16u << 20;
+constexpr unsigned kMaxLastFrame = 9999;
+constexpr unsigned kMaxTracks = 120;
+// FCVs remain resident because the engine may retain their addresses.
+// Keep the old theoretical process-wide ceiling (512 slots of 1 MiB).
+constexpr size_t kResidentBudget = 512u << 20;
+size_t residentFcvBytes = 0; // accessed only while holding g_libLock
+
 bool ReadFileBytes(const wchar_t* path,std::vector<BYTE>& data) {
-    HANDLE h = CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
-                          FILE_ATTRIBUTE_NORMAL,nullptr);
-    if(h==INVALID_HANDLE_VALUE) return false;
-    LARGE_INTEGER length{};
-    if(!GetFileSizeEx(h,&length) || length.QuadPart < 0x20 || length.QuadPart > (1<<20)) {
-        CloseHandle(h); return false;
+    HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if(h == INVALID_HANDLE_VALUE) {
+        Log("[FCV] %ls CreateFileW failed error=%lu",path,GetLastError());
+        return false;
     }
-    data.resize(static_cast<size_t>(length.QuadPart));
-    DWORD got{};
-    bool ok = ReadFile(h,data.data(),static_cast<DWORD>(data.size()),&got,nullptr)!=0 && got==data.size();
-    CloseHandle(h);
-    return ok;
+    struct FileGuard { HANDLE file; ~FileGuard(){ CloseHandle(file); } } guard{h};
+    LARGE_INTEGER length{};
+    if(!GetFileSizeEx(h,&length)) {
+        Log("[FCV] %ls GetFileSizeEx failed error=%lu",path,GetLastError());
+        return false;
+    }
+    Log("[FCV] %ls file_bytes=%lld",path,length.QuadPart);
+    if(length.QuadPart < 32 || length.QuadPart > static_cast<long long>(kMaxFcvBytes)) {
+        Log("[FCV] %ls rejected file_bytes=%lld allowed=32..%zu",path,length.QuadPart,kMaxFcvBytes);
+        return false;
+    }
+    try { data.resize(static_cast<size_t>(length.QuadPart)); }
+    catch(const std::bad_alloc&) {
+        Log("[FCV] %ls read buffer allocation failed bytes=%lld",path,length.QuadPart);
+        return false;
+    }
+    DWORD got=0;
+    if(!ReadFile(h,data.data(),static_cast<DWORD>(data.size()),&got,nullptr)) {
+        Log("[FCV] %ls ReadFile failed error=%lu bytes_read=%lu",path,GetLastError(),got);
+        return false;
+    }
+    if(got != data.size()) {
+        Log("[FCV] %ls short read got=%lu expected=%zu",path,got,data.size());
+        return false;
+    }
+    return true;
 }
 
 bool EmoteDir(std::wstring& dir) {
@@ -177,11 +208,11 @@ bool EmoteDir(std::wstring& dir) {
 // ja com os ponteiros das trilhas somados a base. O jogo reconhece ponteiros ja absolutos.
 bool LoadFcv(const std::wstring& path,Emote& e) {
     std::vector<BYTE> bytes;
-    if(!ReadFileBytes(path.c_str(),bytes)) {Log("[EMOTE] nao foi possivel abrir %ls",path.c_str()); return false;}
+    if(!ReadFileBytes(path.c_str(),bytes)) return false;
     const size_t n=bytes.size();
     const uint16_t end=U16(bytes.data(),0);
     const uint8_t cnt=bytes[2];
-    if(end==0 || end>3000 || cnt==0 || cnt>120) {Log("[EMOTE] %ls rejeitado: cabecalho (quadros=%u trilhas=%u)",e.name.c_str(),end,cnt); return false;}
+    if(end==0 || end>kMaxLastFrame || cnt==0 || cnt>kMaxTracks) {Log("[EMOTE] %ls rejeitado: cabecalho (ultimo=%u permitido=1..9999 trilhas=%u permitido=1..120)",e.name.c_str(),end,cnt); return false;}
     const size_t so=(3+3*static_cast<size_t>(cnt)+3)&~static_cast<size_t>(3);
     const size_t tab=so+4;
     const size_t dataStart=tab+4*static_cast<size_t>(cnt);
@@ -193,15 +224,55 @@ bool LoadFcv(const std::wstring& path,Emote& e) {
         const uint32_t rel=U32(bytes.data(),tab+i*4);
         if(rel<dataStart || rel>=n) {Log("[EMOTE] %ls rejeitado: ponteiro invalido na trilha %u",e.name.c_str(),static_cast<unsigned>(i)); return false;}
     }
+    // Validate the three axis blocks before accepting inputs outside the old envelope.
+    if(end > 3000 || n > (1u << 20)) {
+        constexpr unsigned widths[] = {12,8,6,0,10,6,4,0,9,5,3,0,0,0,0,8};
+        for(unsigned i=0;i<cnt;++i) {
+            const unsigned encoding=bytes[4+2*i] >> 4;
+            const size_t stride=widths[encoding];
+            size_t pos=U32(bytes.data(),tab+4*i);
+            size_t limit=n;
+            for(unsigned j=0;j<cnt;++j) {
+                const size_t next=U32(bytes.data(),tab+4*j);
+                if(next>pos && next<limit) limit=next;
+            }
+            if(!stride) { Log("[FCV] %ls unsupported encoding=%u track=%u",path.c_str(),encoding,i); return false; }
+            for(unsigned axis=0;axis<3;++axis) {
+                if(limit-pos<2) { Log("[FCV] %ls truncated axis header track=%u axis=%u",path.c_str(),i,axis); return false; }
+                const size_t keys=U16(bytes.data(),pos);
+                pos+=2;
+                if(!keys || keys>(limit-pos)/(2+stride)) {
+                    Log("[FCV] %ls invalid key block track=%u axis=%u keys=%zu remaining=%zu",path.c_str(),i,axis,keys,limit-pos);
+                    return false;
+                }
+                unsigned prev=0;
+                for(size_t k=0;k<keys;++k) {
+                    const unsigned frame=U16(bytes.data(),pos+2*k);
+                    if(frame<prev || frame>end) {
+                        Log("[FCV] %ls invalid key time track=%u axis=%u key=%zu frame=%u",path.c_str(),i,axis,k,frame);
+                        return false;
+                    }
+                    prev=frame;
+                }
+                pos+=keys*(2+stride);
+            }
+        }
+    }
+    if(n>kResidentBudget-residentFcvBytes) {
+        Log("[FCV] %ls resident budget exceeded resident=%zu request=%zu max=%zu",path.c_str(),residentFcvBytes,n,kResidentBudget);
+        return false;
+    }
     void* ptr=VirtualAlloc(nullptr,n,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE);
-    if(!ptr) {Log("[EMOTE] memoria insuficiente para %ls",e.name.c_str()); return false;}
+    if(!ptr) {Log("[FCV] %ls VirtualAlloc failed bytes=%zu error=%lu",path.c_str(),n,GetLastError()); return false;}
     const uintptr_t start=reinterpret_cast<uintptr_t>(ptr);
-    if(start > std::numeric_limits<uint32_t>::max() - n) {VirtualFree(ptr,0,MEM_RELEASE);return false;}
+    if(start > std::numeric_limits<uint32_t>::max() - n) {Log("[FCV] %ls relocation overflow bytes=%zu base=%p",path.c_str(),n,ptr); VirtualFree(ptr,0,MEM_RELEASE);return false;}
     memcpy(ptr,bytes.data(),n);
     for(size_t i=0;i<cnt;i++) {
         const uint32_t rel=U32(bytes.data(),tab+i*4);
         S32(static_cast<BYTE*>(ptr),tab+i*4,static_cast<uint32_t>(start+rel));
     }
+    residentFcvBytes+=n;
+    Log("[FCV] %ls relocation OK allocation_bytes=%zu base=%p tracks=%u last_frame=%u resident_bytes=%zu",path.c_str(),n,ptr,cnt,end,residentFcvBytes);
     e.bytes=static_cast<BYTE*>(ptr);
     e.base=static_cast<uint32_t>(start);
     e.frames=end; e.tracks=cnt;
@@ -230,7 +301,7 @@ struct LibLockInit { LibLockInit() { InitializeCriticalSection(&g_libLock); } } 
 
 constexpr LONG CMD_NONE=0, CMD_RESTORE=100;   // 1..9 = tocar emote N
 enum Ev : int { EV_HOOK_FIRST=1, EV_PLAY_OK, EV_REJECT, EV_RESTORE_OK, EV_RESTORE_SKIP,
-                EV_TOOK_OVER, EV_COOLDOWN, EV_EXC, EV_IDLE_SAVED, EV_NATIVE, EV_CTX, EV_OVERLAY_EXC, EV_ONCE_END };
+                EV_TOOK_OVER, EV_COOLDOWN, EV_EXC, EV_IDLE_SAVED, EV_NATIVE, EV_CTX, EV_OVERLAY_EXC, EV_ONCE_END, EV_FRAME_SAMPLE, EV_FRAME_BACK };
 
 struct EvRec { volatile LONG seq; int code; uint32_t a,b,c,d; };
 EvRec g_evt[128] = {};
@@ -353,6 +424,26 @@ void MoveDuringEmote(uintptr_t model) {
     }
 }
 
+// Read-only playback telemetry. The worker writes queued events to disk.
+struct FrameTrace {
+    DWORD start=0, sample=0;
+    float previous=0;
+    bool initialized=false;
+} frameTrace;
+void ObserveFrame(float current, DWORD now, uint16_t mode) {
+    if(!std::isfinite(current)) return;
+    const bool backward=frameTrace.initialized && current < frameTrace.previous;
+    if(backward || !frameTrace.initialized || now-frameTrace.sample >= 1000) {
+        uint32_t before, after;
+        memcpy(&before,&frameTrace.previous,sizeof(before));
+        memcpy(&after,&current,sizeof(after));
+        Post(backward ? EV_FRAME_BACK : EV_FRAME_SAMPLE,before,after,now-frameTrace.start,mode);
+        frameTrace.sample=now;
+    }
+    frameTrace.initialized=true;
+    frameTrace.previous=current;
+}
+
 void Tick(uintptr_t model) {
     const uintptr_t mi = model + kMotionOffset;
     const uint32_t data = Rd32(mi);
@@ -372,6 +463,8 @@ void Tick(uintptr_t model) {
     }
 
     LONG cmd = InterlockedExchange(&g_cmd,CMD_NONE);
+    if(g_active >= 0 && g_lib[g_active].frames >= kFirstUnpackedFrame)
+        ObserveFrame(*reinterpret_cast<volatile const float*>(mi+0x24),GetTickCount(),mode);
     const bool finished=g_active>=0 && !g_activeRepeats && frames>0 &&
         *reinterpret_cast<volatile const float*>(mi+0x24)>=static_cast<float>(frames-1);
     const bool travelCancel=g_travel && (!Focused() || PollTravelCancel(false));
@@ -422,8 +515,13 @@ void Tick(uintptr_t model) {
         Post(EV_CTX,data,tracks,frames,mode);
     }
     const bool repeat=InterlockedCompareExchange(&e.repeat,0,0)!=0;
-    g_setMotion(reinterpret_cast<void*>(model),reinterpret_cast<void*>(mi),e.bytes,nullptr,
-                kBlendFrames,repeat?kModeLoop:1,0.0f,0);
+    const int playbackMode = (repeat ? kModeLoop : 1) | (e.frames >= kFirstUnpackedFrame ? kModeFloatFrame : 0);
+    Log("[GAME] SetMotion ENTER emote=%ls base=%08X last_frame=%u tracks=%u mode=%04X",e.name.c_str(),e.base,e.frames,e.tracks,static_cast<unsigned>(playbackMode));
+    const int nativeResult=g_setMotion(reinterpret_cast<void*>(model),reinterpret_cast<void*>(mi),e.bytes,nullptr,
+                kBlendFrames,playbackMode,0.0f,0);
+    Log("[GAME] SetMotion RETURN emote=%ls raw_result=%d",e.name.c_str(),nativeResult);
+    frameTrace={};
+    frameTrace.start=GetTickCount();
     g_activeRepeats=repeat;
     haveTravelHeading=false;
     if(e.mobile) PollTravelCancel(true);
@@ -540,6 +638,15 @@ void DrainEvents() {
         case EV_ONCE_END: Log("[EMOTE] reproducao unica concluida (%u quadros)",e.a); break;
         case EV_HOOK_FIRST: Log("[GAME] hook chamado pela primeira vez na thread do jogo id=%u (worker id=%lu)",e.a,GetCurrentThreadId()); break;
         case EV_IDLE_SAVED: Log("[GAME] Idle guardado: data=%08X remap=%08X",e.a,e.b); break;
+        case EV_FRAME_SAMPLE:
+        case EV_FRAME_BACK: {
+            float before, after;
+            memcpy(&before,&e.a,sizeof(before));
+            memcpy(&after,&e.b,sizeof(after));
+            Log("[FRAME] %s elapsed_ms=%u previous=%.3f current=%.3f mode=%04X",
+                e.code==EV_FRAME_BACK?"BACK":"SAMPLE",e.c,before,after,e.d);
+            break;
+        }
         case EV_PLAY_OK: Log("[GAME] SetMotion aplicado: data=%08X trilhas=%u quadros=%u modo=%04X",e.a,e.b,e.c,e.d); break;
         case EV_RESTORE_OK: Log("[GAME] Idle restaurado via SetMotion: data=%08X trilhas=%u quadros=%u modo=%04X",e.a,e.b,e.c,e.d); break;
         case EV_RESTORE_SKIP: Log("[GAME] voltar ao Idle ignorado (motivo %u: 0=nada tocando, 1=Idle guardado invalido)",e.a); break;
@@ -656,7 +763,7 @@ void LoadSlots() {
 #include "overlay.inl"
 
 DWORD WINAPI EmoteWorker(LPVOID) {
-    Log("[RE4-EMOTES] FASE 11.5 (MENU): iniciada.");
+    Log("[RE4-EMOTES] FASE 11.8 (FLOAT FRAME): iniciada.");
     if(g_earlyMsg[0]) Log("%s",g_earlyMsg);
     const HMODULE exe=GetModuleHandleW(nullptr);
     if(!IsBio4() || Timestamp(exe)!=kExeStamp) {
